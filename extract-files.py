@@ -4,6 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
+from pathlib import Path
+
 from extract_utils.fixups_blob import (
     blob_fixup,
     blob_fixups_user_type,
@@ -15,6 +17,84 @@ from extract_utils.main import (
     ExtractUtils,
     ExtractUtilsModule,
 )
+from extract_utils.utils import import_module
+
+
+def _load_udals_fixup():
+    path = (
+        Path(__file__).resolve().parents[1]
+        / 'sm8450-common/sensors/sensor-notifier/udals/extract_model.py'
+    )
+    if not path.is_file():
+        raise FileNotFoundError(f'Missing UDALS extractor helper: {path}')
+    return import_module('extract_model', str(path)).fixup_model
+
+
+fixup_model = _load_udals_fixup()
+
+# Extracted from OS3.0.4.0.VMRMIXM vendor.xiaomi.sensor.citsensorservice@2.0-impl.so
+# using Ghidra's default ELF64 PIE load base (image_base=0x100000). Do not update
+# sha256 without revalidating all addresses and algorithm parameters.
+UDALS_SPEC = {
+    'sha256': '186d5f610b9eb996242151b28f21c64d14b5452bd513fe57df019ae184a66577',
+    'grid': 19,
+    'block_size': 5,
+    'gamma': {'addr': 0x112350},
+    'msg_unknown1': 2,
+    'sensor_owner': 'sns_tcs3701',
+    'spatial': [0x116C40, 0x117788, 0x1182D0],
+    'input_transform': 'affine',
+    'input_offset': [10.0, 0.0, 0.0, 0.0],
+    'input_divisor': [
+        2037.0,
+        {'addr': 0x112318},
+        111953536.0,
+        {'addr': 0x1123B8},
+    ],
+    'routing': 'per_channel',
+    'normal_max_dbv': 2047,
+    'networks': [
+        {
+            'base': 0x118E48,
+            'layers': [128, 64, 32, 1],
+            'output_bias': [{'addr': 0x112338}],
+            'exponent': [{'addr': 0x1123F0}],
+            'divisor': [{'addr': 0x1123D8}],
+        },
+        {
+            'base': 0x12E648,
+            'layers': [128, 64, 32, 1],
+            'output_bias': [{'addr': 0x1123C0}],
+            'exponent': [{'addr': 0x112330}],
+            'divisor': [{'addr': 0x112378}],
+        },
+        {
+            'base': 0x143E48,
+            'layers': [128, 64, 32, 1],
+            'output_bias': [{'addr': 0x112410}],
+            'exponent': [4.25],
+            'divisor': [{'addr': 0x1123C8}],
+        },
+        {
+            'base': 0x159648,
+            'layers': [128, 64, 32, 1],
+            'output_bias': [{'addr': 0x112408}],
+            'exponent': [{'addr': 0x112320}],
+            'divisor': [{'addr': 0x1123E8}],
+        },
+    ],
+    'lux': {
+        'coef_scale': True,
+        'divisor': 51200.0,
+        'saturation_raw': 16775000.0,
+        'saturation_lux': 200000.0,
+    },
+    'filter': {
+        'median_window': 3,
+        'deadband_strict_less': True,
+        'deadband_tiers': [{'ratio': 0.05}],
+    },
+}
 
 namespace_imports = [
     'device/xiaomi/sm8450-common',
@@ -33,6 +113,9 @@ blob_fixups: blob_fixups_user_type = {
     ): blob_fixup().regex_replace('xml=version', 'xml version'),
     'vendor/etc/camera/pureView_parameter.xml': blob_fixup().regex_replace(
         r'=([0-9]+)>', r'="\1">'
+    ),
+    'vendor/etc/sensors/udals-model.json': blob_fixup().call(
+        fixup_model, UDALS_SPEC, need_tmp_dir=False
     ),
     (
         'vendor/lib64/camera/plugins/com.xiaomi.plugin.mialgosnsc.so',
